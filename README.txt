@@ -1,8 +1,12 @@
-Cheese Book v2.10.0 (web, Google Drive)
+Cheese Book v3.0.0 (web, Google Drive) - baseline
 Upload all the files in this zip to the cheese-book GitHub Pages repo (replace the old ones).
-Suggested commit message: Cheese Book 2.10.0: Recipe Book style editor, yellow calendar events
+Suggested commit message: Cheese Book 3.0.0: baseline - chart and free windows in dropdowns
 
-New in 2.10.0 (includes 2.7.0 to 2.9.0)
+New in 3.0.0 (baseline; includes 2.7.0 to 2.10.0)
+- Version 3.0.0 is the new baseline for Cheese Book.
+- The plan page now goes straight to the ingredients and the steps. The chart and the free windows are dropdowns (closed by default; the free windows heading shows how many there are). Each stays open or closed while you change the start time or milk. Print chart opens the chart for the print and puts it back afterwards.
+
+In 2.10.0
 - Edit recipe now looks and works like Recipe Book's editor: its own page with Save and Cancel at the top and bottom, a Name card, a tick strip for "This cheese has a maturing period", an amber Maturing stages panel, an Ingredients card and a Method card. The plan, chart and make log are hidden while you edit.
 - Method steps are no longer a table of boxes. Each step is one row: up/down arrows, the step number, the text, then a quiet line with Time, alongside, Temp, pH, Attendance, "chart ends here", + Sub-steps (the sub-steps box only appears when the step has sub-steps or you press the link), + Step below and delete. The chart-end step is shaded.
 - Ingredients have up/down arrows too, and Amount, Unit and Ingredient are separate columns.

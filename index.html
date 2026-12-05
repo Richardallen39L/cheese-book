@@ -36,7 +36,7 @@ button.mvb{border:1px solid var(--line);background:#fff;color:var(--blue);border
 <main><nav id="nav"></nav><section id="app"></section></main>
 <script src="config.js"></script>
 <script>
-const VERSION="2.10.0",D={};
+const VERSION="3.0.0",D={};
 document.getElementById('ver').textContent='v'+VERSION;
 /* Storage: every file the app keeps is a path in FS (recipes/X.json, notes/X.json, makes/<date> X.json/.html, run.json).
    Writes go to the local cache at once and to Drive in the background (queue Q). SimDrive stands in for Drive until sign-in is added. */
@@ -166,9 +166,9 @@ function render(){if(!names.length)return renderEmpty();if(run&&run.cheese===cur
  ${lessons(n)}
  <div id="err" class="box" style="display:none;border-color:#c0392b;color:#c0392b"></div>
  <div class="sum"><div>Start<b>${tf(S.start)}</b></div><div>Active work ends<b>${tf(S.actEnd)}</b></div><div>Hands-on time<b>${dur(S.rows.slice(0,S.act).filter(x=>x.att==='H').reduce((a,x)=>a+x.m,0))}</b></div><div>Make ends<b>${tf(S.end)}</b></div><div>Ready<b>${df(S.ready)}</b></div></div>
- <div id="chartbox">${chart(S)}</div>
- <div class="cols"><div class="box"><h3>Free windows</h3>${f.length?f.map(w=>`${tf(w.a)} to ${new Date(w.a).getDate()===new Date(w.b).getDate()?tf(w.b).split(' ')[1]:tf(w.b)} <small>(${dur((w.b-w.a)/6e4)})</small>`).join('<br>'):'None of 15 minutes or more.'}</div>
- <div class="box"><h3>Ingredients for ${s.milk} ${c.unit}</h3><table>${ing}</table></div></div>
+ <details class="box" id="chartdet"${s.chartOpen?' open':''}><summary><b>Chart</b> <small>(timeline of the active make)</small></summary><div id="chartbox">${chart(S)}</div></details>
+ <details class="box" id="freedet"${s.freeOpen?' open':''}><summary><b>Free windows</b> <small>(${f.length})</small></summary><div style="margin-top:6px">${f.length?f.map(w=>`${tf(w.a)} to ${new Date(w.a).getDate()===new Date(w.b).getDate()?tf(w.b).split(' ')[1]:tf(w.b)} <small>(${dur((w.b-w.a)/6e4)})</small>`).join('<br>'):'None of 15 minutes or more.'}</div></details>
+ <div class="box"><h3>Ingredients for ${s.milk} ${c.unit}</h3><table>${ing}</table></div>
  <table id="tbl"><tr><th></th><th>Step</th><th>${ed?'Time':'Clock'}</th><th>${ed?'Temp °C':'Time'}</th><th>${ed?'pH':'Temp'}</th><th>${ed?'Attendance':'pH'}</th><th>${ed?'':'Attendance'}</th></tr>${body}
  ${S.age.map(g=>`<tr><td></td><td>${esc(g.t)}</td><td>to ${df(g.until)}</td><td>${g.d?g.d+' days':'at this point'}</td><td>${g.temp!=null?g.temp+'°C':''}</td><td>${esc(g.ph||'')}</td><td></td></tr>`).join('')}</table>
  ${ed?`<div class="box"><h3>Maturing</h3><label><input type="checkbox" data-mat="1"${mat(c)?' checked':''}> This cheese has a maturing period</label>${mat(c)?`<table><tr><th>Stage</th><th>Days</th><th>Temp &deg;C</th><th>pH</th><th>Calendar</th><th></th></tr>${(c.age||[]).map((g,i)=>`<tr><td><input data-ag="t" data-i="${i}" value="${esc(g.t)}" style="width:100%" placeholder="e.g. Age in the cave, turn daily"></td><td><input data-ag="d" data-i="${i}" type="number" min="0" step="any" value="${g.d??''}" style="width:70px"></td><td><input data-ag="temp" data-i="${i}" type="number" step="any" value="${g.temp??''}" style="width:60px"></td><td><input data-ag="ph" data-i="${i}" value="${esc(g.ph||'')}" style="width:70px"></td><td><select data-ag="rep" data-i="${i}">${sel(repOf(g),{start:'Stage start only',daily:'Every day',weekly:'Every week'})}</select></td><td><button class="b o" data-act="agdel" data-i="${i}">&#10005;</button></td></tr>`).join('')}<tr><td colspan="6"><button class="b o" data-act="agadd">+ Stage</button></td></tr></table><small>The stages run one after another from the day the make finishes; 0 days is a single-day point (a taste or weigh). They give the Ready date and the Google Calendar events. Calendar: one event at the start of the stage, or one every day or every week while it runs.</small>`:'<small>Leave unticked for a cheese that is eaten fresh.</small>'}</div>`:''}
@@ -178,7 +178,7 @@ function render(){if(!names.length)return renderEmpty();if(run&&run.cheese===cur
  ${(c.flags||[]).length?`<div class="box noprint"><h3>To check with you</h3>${c.flags.map(x=>'&bull; '+esc(x)).join('<br>')}</div>`:''}
  `;
  const g=id=>document.getElementById(id);g('mode').onchange=e=>{s.mode=e.target.value;render()};g('at').onchange=e=>{if(e.target.value){s.at=e.target.value;render()}};g('milk').onchange=e=>{const v=parseFloat(e.target.value);if(v>0){s.milk=v;render()}};
- const pr=k=>{document.body.className=k;window.print();document.body.className=''};g('pc').onclick=()=>pr('pc');g('ps').onclick=()=>pr('ps');g('own').onchange=e=>Store.put('notes/'+n+'.json',{text:e.target.value});
+ const pr=k=>{const dt=g('chartdet'),was=dt.open;if(k==='pc')dt.open=true;document.body.className=k;window.print();document.body.className='';dt.open=was};g('chartdet').ontoggle=()=>{s.chartOpen=g('chartdet').open};g('freedet').ontoggle=()=>{s.freeOpen=g('freedet').open};g('pc').onclick=()=>pr('pc');g('ps').onclick=()=>pr('ps');g('own').onchange=e=>Store.put('notes/'+n+'.json',{text:e.target.value});
  if(g('ed'))g('ed').onclick=()=>{s.draft=cl(D[n]);render()};if(g('dup'))g('dup').onclick=()=>{let nn=n+' (copy)',k=2;while(D[nn])nn=n+' (copy '+(k++)+')';const r=cl(D[n]);r.name=nn;r.ord=(D[n].ord??99)+.5+names.filter(x=>x.startsWith(n+' (copy')).length/100;r.log=[];delete r.draft;Store.put('recipes/'+nn+'.json',r);rebuild();cur=nn;localStorage.setItem('cb:cur',nn);pl(nn).draft=cl(D[nn]);render()};
  
  }

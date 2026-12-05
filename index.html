@@ -25,7 +25,7 @@ main.nc{grid-template-columns:1fr}main.nc nav{display:none}
 <main><nav id="nav"></nav><section id="app"></section></main>
 <script src="config.js"></script>
 <script>
-const VERSION="2.7.0",D={};
+const VERSION="2.8.0",D={};
 document.getElementById('ver').textContent='v'+VERSION;
 /* Storage: every file the app keeps is a path in FS (recipes/X.json, notes/X.json, makes/<date> X.json/.html, run.json).
    Writes go to the local cache at once and to Drive in the background (queue Q). SimDrive stands in for Drive until sign-in is added. */
@@ -120,12 +120,12 @@ function frac(q){if(q>=1||q<=0)return String(+q.toFixed(2));for(const d of[2,3,4
 const ingl=(c,m)=>c.ing.map(([q,u,t])=>(q==null?'':fmtq(q*m/c.base,u)+' ')+t);
 function fmtq(q,u){if(u==='tsp'){if(q*64<0.99)return 'under 1/64 tsp';const n=Math.round(q*64);const w=Math.floor(n/64);let r=n%64,d=64;while(r&&r%2===0){r/=2;d/=2}const p=[];if(w)p.push(w);if(r)p.push(r+'/'+d);return p.join(' ')+' tsp'}
  if(u==='g'||u==='ml'||u==='litres')return +q.toFixed(2)+' '+u;return (frac(q)+' '+u).trim()}
-const cl=o=>JSON.parse(JSON.stringify(o));
+const cl=o=>JSON.parse(JSON.stringify(o)),mat=c=>c.mature!=null?!!c.mature:(c.age||[]).length>0;   // a recipe matures if ticked (or, for older recipes with no tick, if it has ageing stages)
 const P={},ATT={H:'Hands-on',C:'Check',F:'Free'},esc=s=>String(s??'').replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
 const pl=n=>P[n]||(P[n]={mode:'start',at:nowIso(),milk:D[n].milk});const rc=n=>pl(n).draft||D[n];
 function sched(n){const c=rc(n),s=pl(n),mm=x=>x.m||0,total=c.steps.reduce((a,x)=>a+mm(x),0)*6e4;let t=new Date(s.at).getTime();if(s.mode==='end')t-=total;const start=t;
  const rows=c.steps.map((x,i)=>{const a=t;t+=mm(x)*6e4;return{...x,att:x.a,m:mm(x),i,a,b:t,n:i+1-(c.steps[0]&&c.steps[0].mise?1:0),sub:x.mise?ingl(c,s.milk):x.sub}});const act=Math.min(c.act||rows.length,rows.length);
- let r=t;const age=c.age.map(g=>{r+=g.d*864e5;return{...g,until:r}});return{rows,act,start,actEnd:act?rows[act-1].b:start,end:t,age,ready:r}}
+ let r=t;const age=(mat(c)?c.age||[]:[]).map(g=>{r+=g.d*864e5;return{...g,until:r}});return{rows,act,start,actEnd:act?rows[act-1].b:start,end:t,age,ready:r}}
 function frees(rows){const w=[];for(const x of rows)if(x.att==='F'&&x.m>0){const l=w[w.length-1];if(l&&l.b===x.a)l.b=x.b;else w.push({a:x.a,b:x.b})}return w.filter(x=>x.b-x.a>=15*6e4)}
 function chart(S){const W=960,H=240,L=44,R=14,T=30,B=46,rows=S.rows.slice(0,S.act),t0=S.start,t1=S.actEnd,X=t=>L+(t-t0)/(t1-t0||1)*(W-L-R),mx=Math.max(45,Math.ceil(Math.max(...rows.map(r=>r.temp||0))/10)*10),Y=v=>T+(1-(v-15)/(mx-15))*100;
  let g='',col={H:'#1f5fa8',C:'#7fb0e3',F:'#e8f0fa'},temp=null,pts=[],lastX=-99;
@@ -159,6 +159,7 @@ function render(){if(!names.length)return renderEmpty();if(run&&run.cheese===cur
  <div class="box"><h3>Ingredients for ${s.milk} ${c.unit}</h3><table>${ing}</table></div></div>
  <table id="tbl"><tr><th></th><th>Step</th><th>${ed?'Time':'Clock'}</th><th>${ed?'Temp °C':'Time'}</th><th>${ed?'pH':'Temp'}</th><th>${ed?'Attendance':'pH'}</th><th>${ed?'':'Attendance'}</th></tr>${body}
  ${S.age.map(g=>`<tr><td></td><td>${esc(g.t)}</td><td>to ${df(g.until)}</td><td>${g.d?g.d+' days':'at this point'}</td><td>${g.temp!=null?g.temp+'°C':''}</td><td>${esc(g.ph||'')}</td><td></td></tr>`).join('')}</table>
+ ${ed?`<div class="box"><h3>Maturing</h3><label><input type="checkbox" data-mat="1"${mat(c)?' checked':''}> This cheese has a maturing period</label>${mat(c)?`<table><tr><th>Stage</th><th>Days</th><th>Temp &deg;C</th><th>pH</th><th></th></tr>${(c.age||[]).map((g,i)=>`<tr><td><input data-ag="t" data-i="${i}" value="${esc(g.t)}" style="width:100%" placeholder="e.g. Age in the cave, turn daily"></td><td><input data-ag="d" data-i="${i}" type="number" min="0" step="any" value="${g.d??''}" style="width:70px"></td><td><input data-ag="temp" data-i="${i}" type="number" step="any" value="${g.temp??''}" style="width:60px"></td><td><input data-ag="ph" data-i="${i}" value="${esc(g.ph||'')}" style="width:70px"></td><td><button class="b o" data-act="agdel" data-i="${i}">&#10005;</button></td></tr>`).join('')}<tr><td colspan="5"><button class="b o" data-act="agadd">+ Stage</button></td></tr></table><small>The stages run one after another from the day the make finishes; 0 days is a single-day point (a taste or weigh). They give the Ready date and the Google Calendar events.</small>`:'<small>Leave unticked for a cheese that is eaten fresh.</small>'}</div>`:''}
  ${(c.notes||[]).length?`<div class="box"><h3>Notes after recipe</h3>${c.notes.map(esc).join('<br>')}</div>`:''}
  <div class="box"><h3>Make log</h3>${lg.length?lg.map(l=>`<p><b>${esc(l.title)}</b> ${esc(l.date)}${l.score!==''?' &middot; '+l.score+'/10':''}<br>${l.obs?'Observations: '+esc(l.obs).replace(/\n/g,'<br>')+'<br>':''}${l.mistakes?'Mistakes: '+esc(l.mistakes).replace(/\n/g,'<br>')+'<br>':''}${l.imp?'Improvements: '+esc(l.imp).replace(/\n/g,'<br>'):''}</p>`).join(''):'<p>No makes logged yet.</p>'}${hist(n).map((h,i)=>`<details><summary><b>${df(h.start)}</b>${h.score!==''&&h.score!=null?' &middot; '+esc(h.score)+'/10':''} <small>${esc(String(h.obs||'').replace(/\s+/g,' ').slice(0,70))}</small></summary>${fld('Observations',h.obs)}${fld('Mistakes',h.mist)}${fld('Improvements',h.imp)}${!(h.obs||h.mist||h.imp)?'<p><small>No notes recorded for this make.</small></p>':''}${calRow(h,i)}<p><button class="b o" data-lv="rep" data-h="${i}">Report</button> <button class="b o" data-lv="dat" data-h="${i}">Data</button></p></details>`).join('')}<label>My notes<textarea id="own" rows="3" style="width:100%">${esc(own)}</textarea></label></div>
  <div id="sheet"><h2>${n} checksheet, ${s.milk} ${c.unit}, start ${tf(S.start)}</h2><table><tr><th></th><th>Step</th><th>Planned</th><th>Temp goal</th><th>Done</th><th>Actual time</th><th>Actual temp</th><th>pH</th></tr>${S.rows.map(x=>`<tr><td>${x.n}</td><td>${esc(x.t)}${subs(x)}${meas(x)}</td><td>${x.par?'':tf(x.a).split(' ')[1]}</td><td>${x.temp!=null?x.temp+'°C':''}</td><td>&#9633;</td><td style="width:70px"></td><td style="width:70px"></td><td>${esc(x.ph||'')}</td></tr>`).join('')}</table></div>
@@ -169,6 +170,7 @@ function render(){if(!names.length)return renderEmpty();if(run&&run.cheese===cur
  if(g('ed'))g('ed').onclick=()=>{s.draft=cl(D[n]);render()};if(g('dup'))g('dup').onclick=()=>{let nn=n+' (copy)',k=2;while(D[nn])nn=n+' (copy '+(k++)+')';const r=cl(D[n]);r.name=nn;r.ord=(D[n].ord??99)+.5+names.filter(x=>x.startsWith(n+' (copy')).length/100;r.log=[];delete r.draft;Store.put('recipes/'+nn+'.json',r);rebuild();cur=nn;localStorage.setItem('cb:cur',nn);pl(nn).draft=cl(D[nn]);render()};if(g('cx'))g('cx').onclick=()=>{delete s.draft;if(D[n]&&D[n].isNew){Store.del('recipes/'+n+'.json');delete P[n];rebuild()}render()};
  
  if(g('sv'))g('sv').onclick=()=>{const d=s.draft,er=[],o0=d.steps[0]&&d.steps[0].mise?1:0;d.steps.forEach((x,i)=>{if(!String(x.t||'').trim())er.push('Step '+(i+1-o0)+': needs a description.');if(!x.par&&!(Number.isFinite(x.m)&&x.m>=0))er.push('Step '+(i+1-o0)+': needs a time in minutes (or tick alongside).');if(!ATT[x.a])er.push('Step '+(i+1-o0)+': needs an attendance level.')});
+  if(mat(d))(d.age||[]).forEach((g,i)=>{if(!String(g.t||'').trim())er.push('Maturing stage '+(i+1)+': needs a description.');if(!(Number.isFinite(g.d)&&g.d>=0))er.push('Maturing stage '+(i+1)+': needs a number of days (0 for a single-day point).')});
   d.ing.forEach((x,i)=>{if(!String(x[2]||'').trim())er.push('Ingredient '+(i+1)+': needs a description.');if(!(Number.isFinite(x[0])&&x[0]>0))er.push('Ingredient '+(i+1)+': needs a quantity.')});
   const nn=String(g('rn')?g('rn').value:n).trim();
   if(nn!==n){if(!nn)er.push('The recipe needs a name.');else if(/[\\/:*?"<>|]/.test(nn))er.push('The name cannot contain any of these characters: \\ / : * ? " < > |');else if(names.some(k=>k!==n&&k.toLowerCase()===nn.toLowerCase()))er.push('There is already a recipe called '+nn+'.');else if(run&&run.cheese===n)er.push('A make of '+n+' is in progress. Finish or discard it before renaming.')}
@@ -184,10 +186,12 @@ document.addEventListener('click',e=>{const t=e.target,k=t.dataset&&t.dataset.k;
  const a=t.dataset&&t.dataset.act;if(!a||!s.draft)return;const d=s.draft,i=+t.dataset.i,st=d.steps;
  if(a==='add'){st.splice(i+1,0,{t:'',m:null,temp:null,ph:null,a:'H',par:false});if(i<d.act)d.act++}
  else if(a==='del'){st.splice(i,1);if(i<d.act)d.act--}else if(a==='up'&&i>0)[st[i-1],st[i]]=[st[i],st[i-1]];else if(a==='down'&&i<st.length-1)[st[i+1],st[i]]=[st[i],st[i+1]];
- else if(a==='iadd')d.ing.push([null,'tsp','']);else if(a==='idel')d.ing.splice(i,1);render()});
+ else if(a==='iadd')d.ing.push([null,'tsp','']);else if(a==='idel')d.ing.splice(i,1);else if(a==='agadd'){(d.age=d.age||[]).push({t:'',d:null,temp:null,ph:''})}else if(a==='agdel')d.age.splice(i,1);render()});
 document.addEventListener('change',e=>{const t=e.target,s=P[cur],d=s&&s.draft;if(!d)return;const i=+t.dataset.i;
  if(t.dataset.nm!==undefined){d.name=t.value;return}
  if(t.dataset.brk!==undefined){d.act=+t.dataset.brk+1;return render()}
+ if(t.dataset.mat){d.mature=t.checked;if(t.checked&&!(d.age||[]).length)d.age=[{t:'',d:null,temp:null,ph:''}];return render()}
+ if(t.dataset.ag){const g=d.age[i];if(t.dataset.ag==='t')g.t=t.value;else if(t.dataset.ag==='ph')g.ph=t.value;else g[t.dataset.ag]=t.value===''?null:parseFloat(t.value);return}
  if(t.dataset.ing){const r=d.ing[i];if(t.dataset.ing==='q')r[0]=t.value===''?null:parseFloat(t.value);else if(t.dataset.ing==='u')r[1]=t.value;else r[2]=t.value;return}
  const f=t.dataset.f;if(!f)return;const x=d.steps[i];
  if(f==='t')x.t=t.value;else if(f==='sub')x.sub=t.value.split('\n').map(z=>z.trim()).filter(Boolean);else if(f==='m'){x.m=t.value===''?null:parseFloat(t.value);delete x.est}
@@ -219,7 +223,7 @@ function renderLive(){const r=run,S=lsched(),c=r.rec,n=r.cheese,k=S.cur,R=S.rows
  <div id="bn" class="box" style="display:${r.bn?'block':'none'};background:#fff3cd;border-color:#e0a800;font-weight:600">${esc(r.bn||'')}</div>
  <div class="sum"><div>Started<b>${tf(r.start)}</b></div><div>Active work forecast to end<b>${ck(act.b)}</b></div><div>Make forecast to end<b>${ck(R[R.length-1].b)}</b></div><div>Steps done<b>${r.st.filter(s=>s.done).length} / ${R.length}</b></div></div>${card}
  <table><tr><th></th><th>Step</th><th>Planned</th><th>Actual / forecast</th><th>Temp</th><th>pH</th><th>Reading</th></tr>${R.map(y=>{const s=r.st[y.i],dn=!!s.done;return`<tr style="${y.i===k?'background:var(--pale)':''}"><td class="n">${dn?'&#10003;':y.n}</td><td>${esc(y.t)}${subs(y)}</td><td>${ck(y.p0)}</td><td>${dn?'<b>'+ck(s.done)+'</b>':'~'+ck(y.b)}</td><td>${y.temp!=null?y.temp+'°C':''}</td><td>${esc(y.ph||'')}</td><td>${[s.temp&&s.temp+'°C',s.ph&&'pH '+s.ph,...Object.entries(s.meas).map(([a,b])=>b&&a+' '+b)].filter(Boolean).join(', ')}</td></tr>`}).join('')}</table>
- ${c.age.length?`<div class="box"><h3>After the make</h3>${c.age.map(g=>esc(g.t)+(g.d?' ('+g.d+' days)':'')).join('<br>')}</div>`:''}`}
+ ${mat(c)&&c.age.length?`<div class="box"><h3>After the make</h3>${c.age.map(g=>esc(g.t)+(g.d?' ('+g.d+' days)':'')).join('<br>')}</div>`:''}`}
 function reportHtml(h){const d=new Date(h.start),nm=d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+' '+h.cheese;let body;let p=h.start;const rows=h.rec.steps.map((x,i)=>{const s=h.st[i],p0=p;p+=(x.m||0)*6e4;const ms=Object.entries(s.meas||{}).map(([a,b])=>a+': '+b).join(', ');return`<tr><td>${i+1-(h.rec.steps[0]&&h.rec.steps[0].mise?1:0)}</td><td>${esc(x.t)}</td><td>${tf(p0).split(' ')[1]}</td><td>${s.done?tf(s.done).split(' ')[1]:''}</td><td>${x.temp??''}</td><td>${esc(s.temp)}</td><td>${esc(x.ph||'')}</td><td>${esc(s.ph)}</td><td>${esc(ms)}</td></tr>`}).join('');
  body=`<!doctype html><meta charset="utf-8"><title>${esc(nm)}</title><style>body{font:14px system-ui;margin:24px;color:#10243d}table{border-collapse:collapse}td,th{border:1px solid #bcd;padding:4px 7px;text-align:left}</style><h1>${esc(h.cheese)}, ${df(h.start)}</h1><p>${h.milk} litres of milk. Started ${tf(h.start)}. Result: ${esc(h.score)}/10</p><table><tr><th></th><th>Step</th><th>Planned</th><th>Actual</th><th>Temp goal</th><th>Temp</th><th>pH goal</th><th>pH</th><th>Measured</th></tr>${rows}</table><h3>Observations</h3><p>${esc(h.obs)}</p><h3>Mistakes</h3><p>${esc(h.mist)}</p><h3>Improvements</h3><p>${esc(h.imp)}</p>`;return body}
 function dl(h,kind){const d=new Date(h.start),nm=d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+' '+h.cheese;let body,type,ext;
@@ -244,14 +248,15 @@ let rr=0;setInterval(()=>{if(!run||run.pausedAt)return;const S=lsched(),k=S.cur;
 const hist=n=>Store.keys('makes/').filter(p=>p.endsWith('.json')).map(p=>Store.get(p)).filter(h=>h&&h.cheese===n).sort((a,b)=>b.start-a.start);
 /* ---- ageing stages of a saved make -> Google Calendar ("Cheese and Salami") ---- */
 const CAL_NAME='Cheese and Salami',ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()),dayAdd=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);
-function ageEvents(h){const a=(h.rec&&h.rec.age)||[];if(!a.length)return[];
+const ageRec=h=>D[h.cheese]||h.rec||{};   // current recipe, so stages added later still work for earlier makes
+function ageEvents(h){const rc0=ageRec(h),a=mat(rc0)?rc0.age||[]:[];if(!a.length)return[];
  const dn=(h.st||[]).map(x=>x.done).filter(Boolean),t0=new Date(dn.length?Math.max(...dn):(h.finished||h.start));   // ageing starts when the last step was ticked
  let cur=new Date(t0.getFullYear(),t0.getMonth(),t0.getDate());const ev=[],made=df(h.start),ev1=(s,e,summary,description)=>ev.push({summary,description,start:{date:ymd(s)},end:{date:ymd(e)}});
  a.forEach(g=>{const d=Math.max(0,Math.round(g.d||0)),e=dayAdd(cur,d),bits=[g.t,d?d+' days (to '+df(e)+')':'',g.temp!=null&&g.temp!==''?g.temp+'\u00B0C':'',g.ph?'pH '+g.ph:''].filter(Boolean);
   ev1(cur,d?e:dayAdd(cur,1),h.cheese+': '+g.t,'Cheese Book: '+h.cheese+' made '+made+'.\n'+bits.join(' \u00B7 '));cur=e});
  ev1(cur,dayAdd(cur,1),h.cheese+': ready','Cheese Book: '+h.cheese+' made '+made+' is ready (end of the ageing stages).');return ev}
 function calRow(h,i){if(h.cal)return'<div class="noprint"><p><small>\u2713 '+h.cal.items.length+' ageing events in the calendar \u201C'+esc(CAL_NAME)+'\u201D</small> <button class="b o" data-lv="calrm" data-h="'+i+'">Remove from calendar</button></p></div>';
- const ev=ageEvents(h);if(!ev.length)return'';const ds=ev.map(e=>e.start.date).sort();
+ const ev=ageEvents(h);if(!ev.length)return mat(ageRec(h))?'<div class="noprint"><p><small>This cheese matures: add its maturing stages under Edit recipe to plan the calendar.</small></p></div>':'';const ds=ev.map(e=>e.start.date).sort();
  return'<div class="noprint"><p><small>Ageing: '+ev.length+' events, '+ds[0]+' to '+ds[ds.length-1]+'</small> <button class="b" data-lv="cal" data-h="'+i+'">Add to Google Calendar</button></p></div>'}
 async function calAction(a,h,btn){const path=Store.keys('makes/').find(p=>p.endsWith('.json')&&Store.get(p)===h);if(!path)return;
  if(!Drive.calAdd){alert('Google Calendar is not available in test mode.');return}

@@ -25,7 +25,7 @@ main.nc{grid-template-columns:1fr}main.nc nav{display:none}
 <main><nav id="nav"></nav><section id="app"></section></main>
 <script src="config.js"></script>
 <script>
-const VERSION="2.6.1",D={};
+const VERSION="2.7.0",D={};
 document.getElementById('ver').textContent='v'+VERSION;
 /* Storage: every file the app keeps is a path in FS (recipes/X.json, notes/X.json, makes/<date> X.json/.html, run.json).
    Writes go to the local cache at once and to Drive in the background (queue Q). SimDrive stands in for Drive until sign-in is added. */
@@ -60,7 +60,20 @@ const GoogleDrive=(()=>{const SC='https://www.googleapis.com/auth/drive.file',AP
   for(const x of SUB){const hits=L.files.filter(f=>f.name.trim().toLowerCase()===x);const id=hits.length?hits[0].id:await mk(x,root);m[x]=id;all[id]=x;nm[id]=hits.length?hits[0].name:x;hits.forEach(h=>{all[h.id]=x;nm[h.id]=h.name})}
   m.all=all;m.nm=nm;return ids=m})().finally(()=>{fp=null}))}
  const split=p=>{const i=p.lastIndexOf('/');return[i<0?'':p.slice(0,i),p.slice(i+1)]};
+
+ /* Google Calendar: its own token request, so the Drive sign-in and its scope are left alone */
+ let tokC=null,expC=0,pendC=null,tcC=null;const SCC='https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.calendarlist.readonly',CAL='https://www.googleapis.com/calendar/v3';
+ async function tokenC(){if(tokC&&Date.now()<expC)return tokC;if(pendC)return pendC.p;await load();
+  if(!tcC)tcC=google.accounts.oauth2.initTokenClient({client_id:CFG.clientId,scope:SCC,callback:r=>{if(!pendC)return;if(r.error)pendC.rej(err('auth',r.error));else{tokC=r.access_token;expC=Date.now()+(r.expires_in-60)*1000;pendC.res(tokC)}},error_callback:e=>{if(pendC)pendC.rej(err('auth',(e&&e.type)||'sign-in failed'))}});
+  const o={};o.p=new Promise((res,rej)=>{o.res=res;o.rej=rej});pendC=o;o.p.then(()=>{pendC=null},()=>{pendC=null});tcC.requestAccessToken({prompt:''});return Promise.race([o.p,new Promise((_,rej)=>setTimeout(()=>rej(err('auth','Calendar sign-in timed out (popup blocked or closed?)')),60000))])}
+ async function calApi(url,opt={}){const go=async t=>fetch(url,{...opt,headers:{...(opt.headers||{}),Authorization:'Bearer '+t,'Content-Type':'application/json'}});
+  let r=await go(await tokenC());if(r.status===401){tokC=null;r=await go(await tokenC())}
+  if(!r.ok){const tx=(await r.text()).slice(0,300);throw err(r.status===403&&/insufficient|scope/i.test(tx)?'auth':'http','Calendar '+r.status+' '+tx,r.status)}
+  return r.status===204?null:r.json()}
  return{async init(){try{await load()}catch(e){}},
+  async calAdd(name,events){const L=await calApi(CAL+'/users/me/calendarList?minAccessRole=writer&fields=items(id,summary)');const c=(L.items||[]).find(i=>String(i.summary||'').trim().toLowerCase()===String(name).toLowerCase());if(!c)throw err('http','No calendar called "'+name+'" that you can edit was found in your Google Calendar');
+   const items=[];for(const ev of events){const j=await calApi(CAL+'/calendars/'+encodeURIComponent(c.id)+'/events',{method:'POST',body:JSON.stringify(ev)});items.push({id:j.id,date:ev.start.date})}return{calId:c.id,items}},
+  async calRemove(calId,ids){let n=0;for(const id of ids){try{await calApi(CAL+'/calendars/'+encodeURIComponent(calId)+'/events/'+encodeURIComponent(id),{method:'DELETE'});n++}catch(e){if(!(e&&(e.status===404||e.status===410)))throw e}}return n},
   warm(){if(!(tok&&Date.now()<exp)&&tc)token().catch(()=>{})},
   async signIn(){await load();return token()},
   async list(){const m=await folders(),inv=m.all;const cond=Object.keys(inv).map(i=>`'${i}' in parents`).join(' or '),cur={},cnt={};let pt='';
@@ -147,7 +160,7 @@ function render(){if(!names.length)return renderEmpty();if(run&&run.cheese===cur
  <table id="tbl"><tr><th></th><th>Step</th><th>${ed?'Time':'Clock'}</th><th>${ed?'Temp °C':'Time'}</th><th>${ed?'pH':'Temp'}</th><th>${ed?'Attendance':'pH'}</th><th>${ed?'':'Attendance'}</th></tr>${body}
  ${S.age.map(g=>`<tr><td></td><td>${esc(g.t)}</td><td>to ${df(g.until)}</td><td>${g.d?g.d+' days':'at this point'}</td><td>${g.temp!=null?g.temp+'°C':''}</td><td>${esc(g.ph||'')}</td><td></td></tr>`).join('')}</table>
  ${(c.notes||[]).length?`<div class="box"><h3>Notes after recipe</h3>${c.notes.map(esc).join('<br>')}</div>`:''}
- <div class="box"><h3>Make log</h3>${lg.length?lg.map(l=>`<p><b>${esc(l.title)}</b> ${esc(l.date)}${l.score!==''?' &middot; '+l.score+'/10':''}<br>${l.obs?'Observations: '+esc(l.obs).replace(/\n/g,'<br>')+'<br>':''}${l.mistakes?'Mistakes: '+esc(l.mistakes).replace(/\n/g,'<br>')+'<br>':''}${l.imp?'Improvements: '+esc(l.imp).replace(/\n/g,'<br>'):''}</p>`).join(''):'<p>No makes logged yet.</p>'}${hist(n).map((h,i)=>`<details><summary><b>${df(h.start)}</b>${h.score!==''&&h.score!=null?' &middot; '+esc(h.score)+'/10':''} <small>${esc(String(h.obs||'').replace(/\s+/g,' ').slice(0,70))}</small></summary>${fld('Observations',h.obs)}${fld('Mistakes',h.mist)}${fld('Improvements',h.imp)}${!(h.obs||h.mist||h.imp)?'<p><small>No notes recorded for this make.</small></p>':''}<p><button class="b o" data-lv="rep" data-h="${i}">Report</button> <button class="b o" data-lv="dat" data-h="${i}">Data</button></p></details>`).join('')}<label>My notes<textarea id="own" rows="3" style="width:100%">${esc(own)}</textarea></label></div>
+ <div class="box"><h3>Make log</h3>${lg.length?lg.map(l=>`<p><b>${esc(l.title)}</b> ${esc(l.date)}${l.score!==''?' &middot; '+l.score+'/10':''}<br>${l.obs?'Observations: '+esc(l.obs).replace(/\n/g,'<br>')+'<br>':''}${l.mistakes?'Mistakes: '+esc(l.mistakes).replace(/\n/g,'<br>')+'<br>':''}${l.imp?'Improvements: '+esc(l.imp).replace(/\n/g,'<br>'):''}</p>`).join(''):'<p>No makes logged yet.</p>'}${hist(n).map((h,i)=>`<details><summary><b>${df(h.start)}</b>${h.score!==''&&h.score!=null?' &middot; '+esc(h.score)+'/10':''} <small>${esc(String(h.obs||'').replace(/\s+/g,' ').slice(0,70))}</small></summary>${fld('Observations',h.obs)}${fld('Mistakes',h.mist)}${fld('Improvements',h.imp)}${!(h.obs||h.mist||h.imp)?'<p><small>No notes recorded for this make.</small></p>':''}${calRow(h,i)}<p><button class="b o" data-lv="rep" data-h="${i}">Report</button> <button class="b o" data-lv="dat" data-h="${i}">Data</button></p></details>`).join('')}<label>My notes<textarea id="own" rows="3" style="width:100%">${esc(own)}</textarea></label></div>
  <div id="sheet"><h2>${n} checksheet, ${s.milk} ${c.unit}, start ${tf(S.start)}</h2><table><tr><th></th><th>Step</th><th>Planned</th><th>Temp goal</th><th>Done</th><th>Actual time</th><th>Actual temp</th><th>pH</th></tr>${S.rows.map(x=>`<tr><td>${x.n}</td><td>${esc(x.t)}${subs(x)}${meas(x)}</td><td>${x.par?'':tf(x.a).split(' ')[1]}</td><td>${x.temp!=null?x.temp+'°C':''}</td><td>&#9633;</td><td style="width:70px"></td><td style="width:70px"></td><td>${esc(x.ph||'')}</td></tr>`).join('')}</table></div>
  ${(c.flags||[]).length?`<div class="box noprint"><h3>To check with you</h3>${c.flags.map(x=>'&bull; '+esc(x)).join('<br>')}</div>`:''}
  `;
@@ -214,6 +227,7 @@ function dl(h,kind){const d=new Date(h.start),nm=d.getFullYear()+'-'+pad(d.getMo
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([body],{type}));a.download=nm+'.'+ext;a.click()}
 document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-lv]');if(!t)return;const a=t.dataset.lv;
  if(a==='logs')return showLogs(cur);if(a==='go')return startRun();if(a==='live'){pl(cur).noLive=false;return render()}if(a==='plan'){pl(cur).noLive=true;return render()}
+ if(a==='cal'||a==='calrm'){const h=hist(cur)[+t.dataset.h];return h&&calAction(a,h,t)}
  if(a==='rep'||a==='dat'){const h=hist(cur)[+t.dataset.h];return h&&dl(h,a)}
  if(!run)return;const k=lsched().cur,s=k>=0?run.st[k]:null,res=()=>{if(run.pausedAt){if(s)s.ext=(s.ext||0)+Date.now()-run.pausedAt;run.pausedAt=null}};
  if(a==='pause')run.pausedAt=Date.now();else if(a==='resume')res();else if(a==='ext'&&s){s.ext=(s.ext||0)+3e5;run.bn=''}
@@ -228,6 +242,24 @@ let rr=0;setInterval(()=>{if(!run||run.pausedAt)return;const S=lsched(),k=S.cur;
  const w=run.warned,q=k+':'+(st.ext||0);if(m>0&&left<=0&&!w['e'+q]){w['e'+q]=1;alarm('Step '+x.n+': time is up',2)}else if(m>18e4&&left>0&&left<=12e4&&!w['w'+q]){w['w'+q]=1;alarm('Step '+x.n+' ends in 2 minutes',1)}
  if(++rr%30===0&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName)&&run.cheese===cur&&!(P[cur]&&P[cur].noLive)&&!document.querySelector('details[open]'))render()},1000);
 const hist=n=>Store.keys('makes/').filter(p=>p.endsWith('.json')).map(p=>Store.get(p)).filter(h=>h&&h.cheese===n).sort((a,b)=>b.start-a.start);
+/* ---- ageing stages of a saved make -> Google Calendar ("Cheese and Salami") ---- */
+const CAL_NAME='Cheese and Salami',ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()),dayAdd=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);
+function ageEvents(h){const a=(h.rec&&h.rec.age)||[];if(!a.length)return[];
+ const dn=(h.st||[]).map(x=>x.done).filter(Boolean),t0=new Date(dn.length?Math.max(...dn):(h.finished||h.start));   // ageing starts when the last step was ticked
+ let cur=new Date(t0.getFullYear(),t0.getMonth(),t0.getDate());const ev=[],made=df(h.start),ev1=(s,e,summary,description)=>ev.push({summary,description,start:{date:ymd(s)},end:{date:ymd(e)}});
+ a.forEach(g=>{const d=Math.max(0,Math.round(g.d||0)),e=dayAdd(cur,d),bits=[g.t,d?d+' days (to '+df(e)+')':'',g.temp!=null&&g.temp!==''?g.temp+'\u00B0C':'',g.ph?'pH '+g.ph:''].filter(Boolean);
+  ev1(cur,d?e:dayAdd(cur,1),h.cheese+': '+g.t,'Cheese Book: '+h.cheese+' made '+made+'.\n'+bits.join(' \u00B7 '));cur=e});
+ ev1(cur,dayAdd(cur,1),h.cheese+': ready','Cheese Book: '+h.cheese+' made '+made+' is ready (end of the ageing stages).');return ev}
+function calRow(h,i){if(h.cal)return'<div class="noprint"><p><small>\u2713 '+h.cal.items.length+' ageing events in the calendar \u201C'+esc(CAL_NAME)+'\u201D</small> <button class="b o" data-lv="calrm" data-h="'+i+'">Remove from calendar</button></p></div>';
+ const ev=ageEvents(h);if(!ev.length)return'';const ds=ev.map(e=>e.start.date).sort();
+ return'<div class="noprint"><p><small>Ageing: '+ev.length+' events, '+ds[0]+' to '+ds[ds.length-1]+'</small> <button class="b" data-lv="cal" data-h="'+i+'">Add to Google Calendar</button></p></div>'}
+async function calAction(a,h,btn){const path=Store.keys('makes/').find(p=>p.endsWith('.json')&&Store.get(p)===h);if(!path)return;
+ if(!Drive.calAdd){alert('Google Calendar is not available in test mode.');return}
+ if(btn)btn.disabled=true;
+ try{if(a==='cal'){const r=await Drive.calAdd(CAL_NAME,ageEvents(h));h.cal=r;Store.put(path,h);alert(r.items.length+' events added to the calendar \u201C'+CAL_NAME+'\u201D.')}
+  else{if(!confirm('Remove this make\u2019s ageing events from the calendar \u201C'+CAL_NAME+'\u201D?'))return;const n=await Drive.calRemove(h.cal.calId,h.cal.items.map(x=>x.id));delete h.cal;Store.put(path,h);alert(n+' events removed from the calendar.')}}
+ catch(er){alert('Calendar: '+(er.message||er)+(er&&er.code==='auth'?'\n\nIf Google did not ask for Calendar access, allow pop-ups for this site and try again.':''))}
+ finally{if(btn)btn.disabled=false;render()}}
 const fld=(l,v)=>v&&String(v).trim()?`<p class="nt"><b>${l}</b><br>${esc(v).replace(/\n/g,'<br>')}</p>`:'';
 const sc10=v=>v!==''&&v!=null?' &middot; '+esc(v)+'/10':'';
 function logEntries(n){const c=D[n]||{},L=hist(n).map(h=>({t:df(h.start),d:'',s:h.score,obs:h.obs,mist:h.mist,imp:h.imp}));(c.log||[]).forEach(l=>L.push({t:l.title||'',d:l.date||'',s:l.score,obs:l.obs,mist:l.mistakes,imp:l.imp}));return L}
